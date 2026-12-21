@@ -57,7 +57,9 @@ h2{font-size:12px;font-weight:600;color:var(--mute);margin:6px 0 8px}
 .fol.cur{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
 .fol small{color:var(--mute);font-size:11px}
 .dots{display:flex;gap:3px}.dot{width:8px;height:8px;border-radius:50%}
-.dot.a{background:var(--on)}.dot.f{background:var(--acc)}
+.dot.a{background:var(--on)}.dot.k{background:var(--blue)}.dot.f{background:var(--acc)}
+.legend{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:11px;color:var(--mute)}.legend span{display:flex;align-items:center;gap:6px}
+@media(max-width:900px){.legend{flex-direction:row;flex-wrap:wrap;gap:10px}}
 #center{display:flex;flex-direction:column;min-height:0}
 #tools{display:flex;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 #tools .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
@@ -88,7 +90,7 @@ input.justread{outline:2px solid var(--on)}
 @keyframes fl{from{opacity:1;r:4}to{opacity:0;r:40}}
 </style>
 <main>
-  <nav id="folios"><h2>Folios</h2><div id="flist"></div><div id="frename" hidden><label for="fname">Nom du folio</label><input id="fname" autocomplete="off" aria-describedby="fpage"><span class="sub" id="fpage"></span></div><div id="fotools" hidden></div>
+  <nav id="folios"><h2>Folios</h2><div id="flist"></div><div class="legend" id="legend" hidden><span><i class="dot a"></i>Bobine / voyant à 1</span><span><i class="dot k"></i>Contact à 1</span><span><i class="dot f"></i>Forcé</span></div><div id="frename" hidden><label for="fname">Nom du folio</label><input id="fname" autocomplete="off" aria-describedby="fpage"><span class="sub" id="fpage"></span></div><div id="fotools" hidden></div>
     <input type="file" id="cam" accept="image/*" capture="environment" hidden><input type="file" id="gal" accept="image/*" multiple hidden></nav>
   <section id="center">
     <div id="tools">
@@ -160,7 +162,7 @@ tr.dv{cursor:pointer}tr.dv:hover td,tr.dv.sel td{background:var(--panel)}
 #tabs button.on{color:var(--ink);border-bottom-color:var(--acc);font-weight:600}
 .cnt{font-size:11px;background:var(--line);border-radius:99px;padding:1px 6px;color:var(--ink)}.cnt:empty{display:none}
 .pane{padding:16px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 14px 16px;margin-bottom:14px}
+.card{background:light-dark(#fff,var(--panel));border:1px solid var(--line);border-radius:10px;padding:14px 14px 16px;margin-bottom:14px}
 .card h3{font-size:14px;font-weight:600;margin:0 0 12px}
 .card.empty{text-align:left}.card.empty p{margin:0;line-height:1.55}
 .ihead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin:2px 2px 16px}
@@ -168,7 +170,7 @@ tr.dv{cursor:pointer}tr.dv:hover td,tr.dv.sel td{background:var(--panel)}
 .ihead .sub{margin-top:4px}
 .f{grid-template-columns:92px minmax(0,1fr);gap:10px 10px;margin-top:0}
 .help{margin:0 0 12px;line-height:1.5}
-.br{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:0}
+.br{background:light-dark(#f3f4f6,#24262b);border:1px solid light-dark(#e3e5e8,#33363c);border-radius:8px;padding:10px;margin-top:0}
 .brh{margin-bottom:8px}
 .cd{margin-top:0}
 .et{font-size:11px;font-weight:600;color:var(--mute);margin:6px 0 6px 10px}
@@ -191,6 +193,9 @@ button.danger{color:#c0261b;border-color:light-dark(#e8b4af,#5a2a26)}button.dang
 #frename{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 #frename label{font-size:12px;font-weight:600;color:var(--mute)}#frename input{width:100%}
 @media(max-width:900px){#frename{flex-direction:row;flex-wrap:wrap;align-items:center}#frename input{width:auto;flex:1}}
+#pickbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:25;width:min(560px,calc(100% - 24px));display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--ink);color:var(--bg);padding:10px 12px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:14px}
+#pickbar .sub{color:inherit;opacity:.7;font-size:12px}#pickbar button:not(.pri){background:transparent;color:inherit;border-color:currentColor}
+.eq{background:light-dark(#f3f4f6,var(--bg))}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:8px;display:flex;gap:10px;align-items:center;font-size:14px;z-index:9}
 #toast button{background:transparent;color:inherit;border-color:currentColor;min-height:30px}
 @media(max-width:900px){body{overflow:auto;height:auto}main{grid-template-columns:minmax(0,1fr)}#folios{border:0;border-bottom:1px solid var(--line)}#flist{display:flex;gap:6px;overflow-x:auto}.fol{width:auto;flex:none}#fotools{flex-direction:row;flex-wrap:wrap;align-items:center}#fotools h2{width:100%}#view{height:70vh;flex:none}#side{border:0}header h1{font-size:16px;flex-basis:100%}#hint{display:none}}
@@ -219,6 +224,7 @@ button.danger{color:#c0261b;border-color:light-dark(#e8b4af,#5a2a26)}button.dang
   <h2 style="margin-top:16px">Sur cet appareil</h2><p class="sub" id="pj_info" style="margin:0"></p>
   <ul id="pj_list" class="links"></ul>
 </div></div>
+<div id="pickbar" hidden role="status"><span>Touchez le composant sur le schéma <span class="sub">(faites glisser pour défiler, changez de folio si besoin)</span></span><span class="row" style="margin:0;flex-wrap:nowrap"><button class="sm" id="pb_list">Liste</button><button class="sm pri" id="pb_cancel">Annuler</button></span></div>
 <div id="toast" hidden></div>
 <script type="module" src="app.js"></script>
 </body>

@@ -369,7 +369,8 @@ async function showPage(n, fit) {
   if (fit) zoom = fitZoom;
   const dpr = window.devicePixelRatio || 1, cv = $('cv');
   $('stage').style.width = W * zoom + 'px';
-  const ov = $('ov'); ov.setAttribute('viewBox', `0 0 ${W} ${H}`); ov.setAttribute('width', W * zoom); ov.setAttribute('height', H * zoom);
+  const ov = $('ov');
+ov.setAttribute('viewBox', `0 0 ${W} ${H}`); ov.setAttribute('width', W * zoom); ov.setAttribute('height', H * zoom);
   $('zl').textContent = Math.round(zoom / fitZoom * 100) + ' %';
   if (renderTask) { try { renderTask.cancel(); } catch (e) { } renderTask = null; }
   if (photos) {
@@ -416,11 +417,12 @@ function drawFolios() {
     const cs = [...comps.values()].filter(c => c.page === i);
     const a = cs.filter(c => R(c.id).forced == null && (TYPES[c.type].sw ? false : state(c))).length;
     const f = cs.filter(c => R(c.id).forced != null).length;
-    const dots = '<i class="dot a"></i>'.repeat(Math.min(a, 4)) + '<i class="dot f"></i>'.repeat(Math.min(f, 4));
+    const k = cs.filter(c => R(c.id).forced == null && TYPES[c.type].sw && state(c)).length;   // contacts à 1 (actionnés)
+    const dots = '<i class="dot a"></i>'.repeat(Math.min(a, 4)) + '<i class="dot k"></i>'.repeat(Math.min(k, 4)) + '<i class="dot f"></i>'.repeat(Math.min(f, 4));
     const renamed = fol(i) !== String(i + 1);
-    h += `<button class="fol${i === cur ? ' cur' : ''}" data-p="${i}" title="Page ${i + 1}${cs.length ? ' · ' + cs.length + ' composant(s)' : ''}"><span>Folio ${esc(fol(i))}${renamed ? ` <small>(p.${i + 1})</small>` : ''}</span><span class="dots">${dots}</span></button>`;
+    h += `<button class="fol${i === cur ? ' cur' : ''}" data-p="${i}" title="Page ${i + 1}${cs.length ? ' · ' + cs.length + ' composant(s)' : ''}${a ? ' · ' + a + ' bobine(s)/voyant(s) à 1' : ''}${k ? ' · ' + k + ' contact(s) à 1' : ''}${f ? ' · ' + f + ' forcé(s)' : ''}"><span>Folio ${esc(fol(i))}${renamed ? ` <small>(p.${i + 1})</small>` : ''}</span><span class="dots">${dots}</span></button>`;
   }
-  $('flist').innerHTML = h;
+  $('flist').innerHTML = h; $('legend').hidden = !sizes.length;
   const fn = $('fname');
   if (fn && document.activeElement !== fn) { fn.value = fnames[cur] || ''; fn.placeholder = String(cur + 1); }
   if ($('fpage')) $('fpage').textContent = `Page ${cur + 1}${photos ? ' (photo)' : ' du PDF'}`;
@@ -571,17 +573,13 @@ function openPicker(anchor, exclude, onPick) {
   const box = document.createElement('div'); box.id = 'picker'; box.setAttribute('role', 'dialog');
   box.innerHTML = `<div class="pkh"><input id="pk_q" placeholder="Rechercher (repère, bornes…)" autocomplete="off" aria-label="Rechercher un composant"><button type="button" class="sm" id="pk_pick" title="Replier la liste et cliquer le composant sur le schéma">Sur le schéma</button></div><div class="sub pkn">… ou cliquez directement un composant sur le schéma (tous folios).</div><ul id="pk_l" role="listbox"></ul>`;
   document.body.appendChild(box);
-  const r = anchor.getBoundingClientRect(), W = Math.min(innerWidth - 16, Math.max(r.width, 340));
-  box.style.width = W + 'px';
-  box.style.left = Math.max(8, Math.min(r.left, innerWidth - W - 8)) + 'px';
-  const below = innerHeight - r.bottom;
-  if (below < 260 && r.top > below) box.style.bottom = (innerHeight - r.top + 4) + 'px'; else box.style.top = (r.bottom + 4) + 'px';
+  placePicker(box, anchor);
   const all = sorted().filter(o => o.id !== exclude);
   pk = { box, list: [], i: 0, onPick, anchor, exclude };
   ov.classList.add('picking'); drawOverlay();
   $('hint').textContent = 'Choix d\'un composant : cliquez-le sur le schéma (changez de folio si besoin) ou tapez son nom. Échap pour annuler.';
   $('hint').style.display = 'block';
-  $('pk_pick').onclick = () => { box.hidden = true; toast('Cliquez le composant sur le schéma', 'Annuler', closePicker); };
+  $('pk_pick').onclick = designate;
   const draw = () => {
     const q = norm($('pk_q').value.trim()), words = q.split(/\s+/).filter(Boolean);
     const hay = o => norm(`${shortLabel(o)} ${longLabel(o)} folio ${fol(o.page)} p.${o.page + 1}`);
@@ -602,16 +600,36 @@ function openPicker(anchor, exclude, onPick) {
   $('pk_l').addEventListener('pointerdown', e => { const li = e.target.closest('[data-i]'); if (li) { e.preventDefault(); choosePick(pk.list[+li.dataset.i].id); } });
   draw(); $('pk_q').focus();
 }
+function placePicker(box, anchor) {
+  const r = anchor.getBoundingClientRect(), W = Math.min(innerWidth - 16, Math.max(r.width, 340));
+  box.style.width = W + 'px'; box.style.top = box.style.bottom = '';
+  box.style.left = Math.max(8, Math.min(r.left, innerWidth - W - 8)) + 'px';
+  const below = innerHeight - r.bottom;
+  if (below < 260 && r.top > below) box.style.bottom = (innerHeight - r.top + 4) + 'px'; else box.style.top = (r.bottom + 4) + 'px';
+}
+// désignation sur le schéma : la liste se replie, un bandeau fixe reste jusqu'au choix ou à l'annulation
+function designate() {
+  if (!pk) return;
+  pk.box.hidden = true; pk.designating = true;
+  $('pickbar').hidden = false;
+  $('view').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+$('pb_list').onclick = () => { if (!pk) return; pk.designating = false; $('pickbar').hidden = true; pk.box.hidden = false; placePicker(pk.box, pk.anchor); $('pk_q').focus(); };
+$('pb_cancel').onclick = () => closePicker();
 function choosePick(id) { const f = pk.onPick; closePicker(); f(id); }
 function closePicker() {
   if (!pk) return;
-  pk.box.remove(); pk = null; ov.classList.remove('picking');
+  pk.box.remove(); pk = null; ov.classList.remove('picking'); $('pickbar').hidden = true;
   $('hint').style.display = ''; setMode(mode);
-  if (!$('toast').hidden && /schéma/.test($('toast').textContent)) $('toast').hidden = true;
 }
-// clic hors de la liste : on la ferme, sauf sur le schéma et les folios (désignation)
-document.addEventListener('pointerdown', e => { if (pk && !pk.box.contains(e.target) && !pk.anchor.contains(e.target) && !e.target.closest('#view, #folios, #toast, #tools')) closePicker(); }, true);
-$('side').addEventListener('scroll', closePicker);
+// Fermeture au clic (pas au simple toucher : un défilement sur mobile n'est pas un clic), jamais pendant la désignation
+document.addEventListener('click', e => {
+  if (!pk || pk.designating) return;
+  if (pk.box.contains(e.target) || pk.anchor.contains(e.target) || e.target.closest('#view, #folios, #toast, #tools, #pickbar')) return;
+  closePicker();
+}, true);
+const followPicker = () => { if (pk && !pk.box.hidden) placePicker(pk.box, pk.anchor); };
+$('side').addEventListener('scroll', followPicker); window.addEventListener('scroll', followPicker); window.addEventListener('resize', followPicker);
 
 // un contact qui porte le repère d'une bobine déjà déclarée : pilote proposé automatiquement
 function autoPilot(c) {
@@ -766,6 +784,7 @@ function goComp(id) {
 
 // ---------------------------------------------------------------- souris sur le schéma
 const ov = $('ov');
+const cap = id => { try { ov.setPointerCapture(id); } catch (e) { } };
 function pt(ev) { const r = ov.getBoundingClientRect(), [W, H] = sizes[cur]; return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
 let drag = null, pressed = null;
 ov.addEventListener('pointerdown', ev => {
@@ -782,25 +801,22 @@ ov.addEventListener('pointerdown', ev => {
     if (touches.size > 2) return;
   }
   if (pk) {
-    const g = ev.target.closest('[data-id]');
-    if (g) {
-      if (g.dataset.id === pk.exclude) toast('Un composant ne peut pas dépendre de lui-même');
-      else { const c = comps.get(g.dataset.id); log(`Choisi sur le schéma : ${label(c)}${c.bornes ? ' ' + c.bornes : ''}`); choosePick(g.dataset.id); }
-    } else { const v = $('view'); pan = { x: ev.clientX, y: ev.clientY, sl: v.scrollLeft, st: v.scrollTop, moved: true }; ov.setPointerCapture(ev.pointerId); }
-    ev.preventDefault(); return;
+    const g = ev.target.closest('[data-id]'), v = $('view');
+    pan = { x: ev.clientX, y: ev.clientY, sl: v.scrollLeft, st: v.scrollTop, moved: false, pick: g ? g.dataset.id : null, picking: true };
+    cap(ev.pointerId); ev.preventDefault(); return;
   }
   const [x, y] = pt(ev);
-  if (reading) { ov.setPointerCapture(ev.pointerId); band = { x0: x, y0: y, x1: x, y1: y, read: true }; drag = { kind: 'read' }; ev.preventDefault(); return; }
+  if (reading) { cap(ev.pointerId); band = { x0: x, y0: y, x1: x, y1: y, read: true }; drag = { kind: 'read' }; ev.preventDefault(); return; }
   const g = ev.target.closest('[data-id]'), hd = ev.target.closest('[data-h]');
   if (mode === 'decl') {
-    ov.setPointerCapture(ev.pointerId);
+    cap(ev.pointerId);
     if (hd) { const c = comps.get(hd.dataset.h); drag = { kind: 'size', c, x, y, r0: c.r.slice() }; }
     else if (g) { const c = comps.get(g.dataset.id); select(c.id); drag = { kind: 'move', c, x, y, r0: c.r.slice(), moved: false }; }
     else { band = { x0: x, y0: y, x1: x, y1: y }; drag = { kind: 'new' }; }
     ev.preventDefault(); return;
   }
   // simulation
-  if (!g) { const v = $('view'); pan = { x: ev.clientX, y: ev.clientY, sl: v.scrollLeft, st: v.scrollTop, moved: false }; ov.setPointerCapture(ev.pointerId); return; }
+  if (!g) { const v = $('view'); pan = { x: ev.clientX, y: ev.clientY, sl: v.scrollLeft, st: v.scrollTop, moved: false }; cap(ev.pointerId); return; }
   const c = comps.get(g.dataset.id); sel = c.id;
   if (kind(c) === 'manual' && R(c.id).forced == null) {
     const r = R(c.id);
@@ -822,7 +838,18 @@ ov.addEventListener('pointermove', ev => {
 });
 const endDrag = ev => {
   if (ev && touches.has(ev.pointerId)) { touches.delete(ev.pointerId); if (pinch) { if (touches.size < 2) endPinch(); return; } }
-  if (pan) { if (!pan.moved) select(null); pan = null; return; }
+  if (pan) {
+    const pn = pan; pan = null;
+    if (pn.picking) {
+      if (!pn.moved && pn.pick && pk) {
+        if (pn.pick === pk.exclude) toast('Un composant ne peut pas dépendre de lui-même');
+        else { const c = comps.get(pn.pick); log(`Choisi sur le schéma : ${label(c)}${c.bornes ? ' ' + c.bornes : ''}`); choosePick(pn.pick); }
+      }
+      return;
+    }
+    if (!pn.moved) select(null);
+    return;
+  }
   if (!drag) return;
   if (drag.kind === 'read') {
     const x = Math.min(band.x0, band.x1), y = Math.min(band.y0, band.y1), w = Math.abs(band.x1 - band.x0), h = Math.abs(band.y1 - band.y0);
@@ -855,7 +882,7 @@ ov.addEventListener('contextmenu', ev => {
   const f = R(c.id).forced; setForce(c, f == null ? 1 : f === 1 ? 0 : null);
 });
 window.addEventListener('keydown', ev => {
-  if (ev.key === 'Escape' && pk && pk.box.hidden) { closePicker(); return; }
+  if (ev.key === 'Escape' && pk && pk.designating) { closePicker(); return; }
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if ((ev.key === 'Delete' || ev.key === 'Backspace') && sel && mode === 'decl') { ev.preventDefault(); removeComp(sel); }
   if (ev.key === 'Escape') { if (reading) { stopReading(); drawInspector(); } else select(null); }
