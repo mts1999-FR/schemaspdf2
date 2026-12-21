@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulateur de schémas électriques</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ff4f00">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Schémas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1c1d20);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5d6168,#9a9ea6);--line:light-dark(#cfd1d5,#2d2f34);--acc:#ff4f00;--on:light-dark(#0b8f3a,#3ddc7a);--blue:#1f6feb}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Geist,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 11px;min-height:36px;cursor:pointer}
+button:hover{border-color:var(--mute)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:500}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.sm{min-height:30px;padding:3px 8px;font-size:13px}
+select,input[type=text],input:not([type]){min-height:36px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:0 8px;font-size:15px}
+.mono{font-family:"Geist Mono",ui-monospace,monospace}
+.sub{color:var(--mute);font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:18px;font-weight:600;margin:0 auto 0 0;letter-spacing:-.01em}
+header h1 span{color:var(--acc)}
+#stat{font-size:13px;color:var(--mute)}
+#save{font-size:12px;color:var(--mute)}
+</style>
+<header>
+  <h1>Simulateur de schémas <span>●</span></h1>
+  <span id="stat">Aucun schéma chargé</span>
+  <span id="save"></span>
+  <button class="pri" id="pick">Importer un PDF</button><input type="file" id="file" accept="application/pdf,.pdf" hidden>
+  <button id="photo">Mes schémas</button>
+  <button id="demo">Charger l'exemple</button>
+</header>
+
+<style>
+main{flex:1;display:grid;grid-template-columns:150px minmax(0,1fr) 340px;min-height:0}
+#folios{border-right:1px solid var(--line);overflow:auto;padding:10px}
+h2{font-size:12px;font-weight:600;color:var(--mute);margin:6px 0 8px}
+.fol{display:flex;align-items:center;justify-content:space-between;width:100%;margin-bottom:6px;text-align:left;gap:6px}
+.fol.cur{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.fol small{color:var(--mute);font-size:11px}
+.dots{display:flex;gap:3px}.dot{width:8px;height:8px;border-radius:50%}
+.dot.a{background:var(--on)}.dot.f{background:var(--acc)}
+#center{display:flex;flex-direction:column;min-height:0}
+#tools{display:flex;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#tools .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+#zl{width:52px;text-align:center;font-size:13px}
+#hint{font-size:12px;color:var(--mute);padding:4px 12px;border-bottom:1px solid var(--line)}
+#view{flex:1;overflow:auto;position:relative;background:light-dark(#d7d9dc,#0d0e10)}
+#stage{position:relative;margin:16px;box-shadow:0 2px 14px rgba(0,0,0,.25);background:#fff}
+#stage canvas{display:block}
+#ov{position:absolute;inset:0;touch-action:none}
+#ov.decl{cursor:crosshair}
+#empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:20px}
+#empty div{max-width:460px}
+#empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+.c rect.b{fill:rgba(31,111,235,.07);stroke:#1f6feb;stroke-width:1.2;stroke-dasharray:3 2;vector-effect:non-scaling-stroke;cursor:pointer}
+.c.on rect.b{fill:rgba(11,143,58,.22);stroke:#0b8f3a;stroke-width:2.2;stroke-dasharray:none}
+.c.lit rect.b{fill:rgba(255,196,0,.45);stroke:#c99700;stroke-width:2.2;stroke-dasharray:none}
+.c.frc rect.b{fill:rgba(255,79,0,.25);stroke:#ff4f00;stroke-width:3;stroke-dasharray:none}
+.c.sel rect.b{stroke-width:3.2}
+.c text{font:600 7px Geist,sans-serif;fill:#1f6feb;pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:2px}
+.c.on text{fill:#0b8f3a}.c.frc text{fill:#ff4f00}
+.hd{fill:#fff;stroke:#ff4f00;stroke-width:1.5;vector-effect:non-scaling-stroke;cursor:nwse-resize}
+.band.rd{fill:rgba(31,111,235,.15);stroke:#1f6feb}
+#ov.reading{cursor:text}
+.inb{display:flex;gap:4px}.inb input{flex:1;min-width:0}
+input.justread{outline:2px solid var(--on)}
+.band{fill:rgba(255,79,0,.12);stroke:#ff4f00;stroke-width:1.2;stroke-dasharray:3 2;vector-effect:non-scaling-stroke}
+.flash{fill:none;stroke:#ff4f00;stroke-width:2.5;animation:fl 1.2s ease-out 2}
+@keyframes fl{from{opacity:1;r:4}to{opacity:0;r:40}}
+</style>
+<main>
+  <nav id="folios"><h2>Folios</h2><div id="flist"></div><div id="fotools" hidden></div>
+    <input type="file" id="cam" accept="image/*" capture="environment" hidden><input type="file" id="gal" accept="image/*" multiple hidden></nav>
+  <section id="center">
+    <div id="tools">
+      <button id="mDecl" class="on" title="Tracer un rectangle sur le PDF pour déclarer un composant">Déclarer</button><button id="mSim">Simuler</button>
+      <span class="sep"></span>
+      <button id="zout" aria-label="Zoom arrière">−</button><span id="zl" class="mono">100 %</span><button id="zin" aria-label="Zoom avant">+</button><button id="zfit">Ajuster</button>
+      <span class="sep"></span>
+      <button id="unforce">Lever les forçages</button><button id="reset">Réinitialiser</button>
+    </div>
+    <div id="hint">Mode Déclarer : tracez un rectangle autour d'un composant, puis renseignez-le à droite. Glisser un cadre le déplace, le coin orange le redimensionne.</div>
+    <div id="view">
+      <div id="stage" hidden><canvas id="cv"></canvas><svg id="ov" class="decl"></svg></div>
+      <div id="empty"><div><b>Importez un schéma PDF, ou photographiez vos folios</b>Encadrez chaque composant, donnez-lui une fonction, un repère, son pilote ou ses conditions d'activation, puis passez en mode Simuler. Tout est enregistré sur cet appareil et s'ouvre hors ligne depuis « Mes schémas ».</div></div>
+    </div>
+  </section>
+
+<style>
+#side{border-left:1px solid var(--line);overflow:auto;padding:10px 14px;display:flex;flex-direction:column;gap:16px}
+#insp .tag{font-size:24px;font-weight:600;letter-spacing:-.01em}
+.f{display:grid;grid-template-columns:96px minmax(0,1fr);gap:6px 8px;align-items:center;margin-top:8px}
+.f label{font-size:13px;color:var(--mute)}
+.seg{display:flex}.seg button{border-radius:0;flex:1}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+.state{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;background:var(--line)}
+.state.a{background:var(--on);color:#fff}.state.f{background:var(--acc);color:#fff}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.br{border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px;background:var(--panel)}
+.brh{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;color:var(--mute)}
+.cd{display:grid;grid-template-columns:minmax(0,1fr) 78px 30px;gap:4px;margin-top:6px}
+.cd select{font-size:13px;min-height:32px}
+.or{text-align:center;font-size:11px;font-weight:600;color:var(--acc);margin-top:6px}
+.eq{font-size:12px;margin-top:8px;padding:6px 8px;border-left:3px solid var(--acc);background:var(--panel)}
+.links{list-style:none;padding:0;margin:6px 0 0;font-size:13px}
+.links li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+a.go{color:var(--blue);cursor:pointer;text-decoration:underline}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:5px 4px;border-top:1px solid var(--line);text-align:left}
+th{color:var(--mute);font-weight:500;border:0}
+tr.dv{cursor:pointer}tr.dv:hover td,tr.dv.sel td{background:var(--panel)}
+#q{width:100%;margin-bottom:6px}
+#log{font-size:12px;max-height:180px;overflow:auto;margin:0;padding:0;list-style:none}
+#log li{padding:3px 0;border-top:1px solid var(--line)}
+.pick{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;min-height:32px;padding:4px 24px 4px 8px;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E") no-repeat right 8px center}
+.pick.empty{color:var(--mute)}.row .pick{flex:1}
+#picker{position:fixed;z-index:20;background:var(--panel);border:1px solid var(--mute);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:6px;display:flex;flex-direction:column;max-height:320px}
+#picker input{width:100%;font-size:16px}
+#picker ul{list-style:none;margin:6px 0 0;padding:0;overflow:auto}
+#picker li{padding:7px 8px;border-radius:5px;cursor:pointer;font-size:13px;display:flex;gap:6px;align-items:baseline}
+#picker li span{color:var(--mute);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#picker li small{color:var(--mute)}
+#picker li.cur,#picker li:hover{background:light-dark(#e3e5e8,#2a2c31)}
+#picker li.none{color:var(--mute);cursor:default}
+#fotools{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+#fotools h2{margin:6px 0 0}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:30;padding:16px}
+#dlg .card{background:var(--bg);border-radius:12px;padding:16px;width:min(520px,100%);max-height:90vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#dlg h3{margin:0;font-size:20px;font-weight:600}
+#pj_list li{align-items:center}
+#stage{transform-origin:0 0}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:8px;display:flex;gap:10px;align-items:center;font-size:14px;z-index:9}
+#toast button{background:transparent;color:inherit;border-color:currentColor;min-height:30px}
+@media(max-width:900px){body{overflow:auto;height:auto}main{grid-template-columns:minmax(0,1fr)}#folios{border:0;border-bottom:1px solid var(--line)}#flist{display:flex;gap:6px;overflow-x:auto}.fol{width:auto;flex:none}#fotools{flex-direction:row;flex-wrap:wrap;align-items:center}#fotools h2{width:100%}#view{height:70vh;flex:none}#side{border:0}header h1{font-size:16px;flex-basis:100%}#hint{display:none}}
+</style>
+  <aside id="side">
+    <div id="insp"><h2>Composant</h2><div class="sub">Tracez un rectangle sur le schéma pour déclarer un composant, ou cliquez sur un cadre existant.</div></div>
+    <div><h2>Composants déclarés</h2><input id="q" placeholder="Rechercher un repère…" aria-label="Rechercher un repère"><table><thead><tr><th>Repère</th><th>Fonction</th><th>F.</th><th>État</th></tr></thead><tbody id="dlist"></tbody></table></div>
+    <div><h2>Journal</h2><ul id="log"></ul></div>
+    <div><h2>Déclarations</h2>
+      <div class="row"><button id="exp" class="sm">Exporter une sauvegarde complète</button><button id="impb" class="sm">Restaurer une sauvegarde</button><input type="file" id="imp" accept=".json,application/json" hidden><button id="copy" class="sm" hidden>Copier</button></div>
+      <p class="sub">La sauvegarde contient le PDF ou les photos et toutes les déclarations : gardez-la ailleurs, ou restaurez-la sur un autre appareil.</p>
+      <p class="sub" id="ocrstate" style="margin-bottom:4px"></p><button id="ocrbtn" class="sm" hidden>Installer la lecture des photos</button>
+      <div class="row" id="reuse" hidden><select id="reusesel" aria-label="Autre schéma"></select><button id="reusebtn" class="sm">Reprendre ses déclarations</button></div>
+      <p class="sub" id="savenote"></p>
+    </div>
+  </aside>
+</main>
+<div id="dlg" hidden><div class="card" role="dialog" aria-labelledby="dlgt">
+  <div class="row" style="margin:0;justify-content:space-between"><h3 id="dlgt">Mes schémas</h3><button class="sm" id="pj_close" aria-label="Fermer">×</button></div>
+  <p class="sub">Tout est gardé sur cet appareil et s'ouvre hors ligne. Pour un PDF, utilisez « Importer un PDF » : il apparaîtra ensuite ici.</p>
+  <h2>Nouveau projet photo</h2>
+  <p class="sub" style="margin-top:0">Photographiez les schémas imprimés sur site : chaque photo devient un folio.</p>
+  <div class="row"><input id="pj_name" placeholder="Nom, ex. Armoire TGBT – atelier 2" style="flex:1"><button class="pri" id="pj_new">Créer</button></div>
+  <h2 style="margin-top:16px">Sur cet appareil</h2><p class="sub" id="pj_info" style="margin:0"></p>
+  <ul id="pj_list" class="links"></ul>
+</div></div>
+<div id="toast" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
