@@ -25,11 +25,15 @@ let rt = new Map();             // id -> { on, st, forced } (simulation, non enr
 let sel = null, lastType = 'contact', unstable = false, flashPt = null;
 const logItems = [];
 
+let fnames = [];               // nom affiché de chaque folio (vide = numéro de page)
+const fol = n => String((fnames[n] || '').trim() || n + 1);
+// nom affiché + page du PDF entre parenthèses quand le folio a été renommé
+const folp = n => fol(n) === String(n + 1) ? fol(n) : `${fol(n)} (p.${n + 1})`;
 const ready = () => !!(pdf || photos);
 const nid = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const R = id => { let r = rt.get(id); if (!r) { r = { on: false, st: false, forced: null }; rt.set(id, r); } return r; };
 const label = c => c ? (c.tag || '(sans repère)') : '?';
-const longLabel = c => `${label(c)} — ${TYPES[c.type].fr}${TYPES[c.type].sw ? ' ' + (c.nf ? 'NF' : 'NO') : ''}${c.bornes ? ' ' + c.bornes : ''} · f.${c.page + 1}`;
+const longLabel = c => `${label(c)} — ${TYPES[c.type].fr}${TYPES[c.type].sw ? ' ' + (c.nf ? 'NF' : 'NO') : ''}${c.bornes ? ' ' + c.bornes : ''} · f.${folp(c.page)}`;
 const sorted = () => [...comps.values()].sort((a, b) => label(a).localeCompare(label(b), 'fr', { numeric: true }) || a.page - b.page);
 
 // ---------------------------------------------------------------- logique
@@ -134,8 +138,10 @@ async function saveMeta(f = fp, extra = {}) {
   const old = await IDB.get('projects', f) || {};
   const rec = { ...old, ...extra, fp: f, name: docName, kind: photos ? 'photos' : 'pdf', folios: sizes.length, n: comps.size, updated: Date.now() };
   if (photos) rec.pages = photos.map(p => ({ blob: p.blob, w: p.w, h: p.h }));
+  rec.fnames = fnames.map(x => x || '');
   await IDB.put('projects', rec);
 }
+async function saveNames() { try { await saveMeta(); setSave('Enregistré sur cet appareil'); } catch (e) { setSave('Échec de l\'enregistrement sur l\'appareil'); } }
 async function listSchemas() {
   let out = [];
   try { out = (await IDB.all('projects')).filter(p => p.fp !== fp && p.kind === 'pdf' && p.n); } catch (e) { }
@@ -165,7 +171,7 @@ async function load(data, name, isDemo) {
     const keep = isDemo ? null : new Blob([data], { type: 'application/pdf' });   // pdf.js peut vider le tableau d'origine
     pdf = await pdfjsLib.getDocument({ data }).promise; photos = null; textCache.clear(); drawPhotoTools();
     fp = (pdf.fingerprints && pdf.fingerprints[0]) || ('n' + name.replace(/[^\w.-]/g, '_'));
-    docName = name; sizes = [];
+    docName = name; sizes = []; fnames = [];
     for (let i = 0; i < pdf.numPages; i++) { const p = await pdf.getPage(i + 1); const v = p.getViewport({ scale: 1 }); sizes.push([v.width, v.height]); }
     comps = new Map(); rt = new Map(); sel = null; logItems.length = 0; $('log').innerHTML = '';
     $('empty').hidden = true; $('stage').hidden = false;
@@ -173,6 +179,8 @@ async function load(data, name, isDemo) {
     await showPage(0, true);
     if (keep) { try { const old = await IDB.get('projects', fp); if (!old || !old.pdf) await saveMeta(fp, { pdf: keep }); } catch (e) { } }
     const saved = await loadDecl(fp);
+    try { const rec = await IDB.get('projects', fp); fnames = rec && rec.fnames ? rec.fnames.slice() : []; } catch (e) { fnames = []; }
+    drawFolios();
     let list = saved || [];
     demoUnsaved = false;
     if (isDemo && !list.length) { list = demoDecl(); demoUnsaved = true; }
@@ -185,7 +193,7 @@ async function load(data, name, isDemo) {
     listSchemas();
   } catch (e) { console.error(e); $('stat').textContent = 'Erreur : ' + e.message; }
 }
-function status() { if (ready()) $('stat').textContent = `${docName} · ${sizes.length} folio(s)${photos ? ' photo' : ''} · ${comps.size} composant(s)`; }
+function status() { if (ready()) $('stat').textContent = `${docName} · ${sizes.length} folio(s)${photos ? ' photo' : ''} · ${comps.size} composant(s)`; const n = $('ncount'); if (n) n.textContent = comps.size || ''; }
 
 // ---------------------------------------------------------------- folios photo
 // Chaque photo est réduite (2400 px max), redressée selon l'appareil, puis enregistrée comme fichier de l'application.
@@ -249,7 +257,7 @@ async function rotateFolio_(n, p) {
 }
 function moveFolio(d) {
   const n = cur, m = n + d; if (!photos || busy || m < 0 || m >= photos.length) return;
-  [photos[n], photos[m]] = [photos[m], photos[n]]; [sizes[n], sizes[m]] = [sizes[m], sizes[n]];
+  [photos[n], photos[m]] = [photos[m], photos[n]]; [sizes[n], sizes[m]] = [sizes[m], sizes[n]]; [fnames[n], fnames[m]] = [fnames[m], fnames[n]];
   for (const c of comps.values()) { if (c.page === n) { c.page = m; persist(c.id); } else if (c.page === m) { c.page = n; persist(c.id); } }
   saveMetaSafe(); showPage(m);
 }
@@ -258,11 +266,11 @@ async function deleteFolio() {
   if (!photos || busy) return;
   if (!delArmed) { delArmed = true; drawPhotoTools(); setTimeout(() => { delArmed = false; drawPhotoTools(); }, 4000); return; }
   delArmed = false;
-  const n = cur, p = photos[n];
+  const n = cur, p = photos[n], nm = folp(n);
   for (const c of [...comps.values()]) { if (c.page === n) { comps.delete(c.id); rt.delete(c.id); persist(c.id); } else if (c.page > n) { c.page--; persist(c.id); } }
-  photos.splice(n, 1); sizes.splice(n, 1); sel = null;
+  photos.splice(n, 1); sizes.splice(n, 1); fnames.splice(n, 1); sel = null;
   await saveMetaSafe();
-  log(`Folio ${n + 1} supprimé`); status(); drawInspector(); solve(true);
+  log(`Folio ${nm} supprimé`); status(); drawInspector(); solve(true);
   if (sizes.length) showPage(Math.min(n, sizes.length - 1), true); else { $('stage').hidden = true; drawFolios(); drawPhotoTools(); }
 }
 function drawPhotoTools() {
@@ -271,7 +279,7 @@ function drawPhotoTools() {
   if (!photos) return;
   const has = sizes.length > 0;
   t.innerHTML = `<button class="pri sm" id="fo_cam">Prendre une photo</button><button class="sm" id="fo_gal">Ajouter des images</button>` +
-    (has ? `<h2>Folio ${cur + 1}</h2><div class="row" style="margin:0"><button class="sm" id="fo_rot" title="Pivoter d'un quart de tour">Pivoter</button><button class="sm" id="fo_up" aria-label="Monter">↑</button><button class="sm" id="fo_dn" aria-label="Descendre">↓</button></div><button class="sm" id="fo_del">${delArmed ? 'Confirmer la suppression' : 'Supprimer le folio'}</button>` : '');
+    (has ? `<div class="row" style="margin:0"><button class="sm" id="fo_rot" title="Pivoter d'un quart de tour">Pivoter</button><button class="sm" id="fo_up" aria-label="Monter">↑</button><button class="sm" id="fo_dn" aria-label="Descendre">↓</button></div><button class="sm" id="fo_del">${delArmed ? 'Confirmer la suppression' : 'Supprimer le folio'}</button>` : '');
 }
 $('folios').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
@@ -285,7 +293,7 @@ $('folios').addEventListener('click', ev => {
 for (const id of ['cam', 'gal']) $(id).onchange = async () => { const f = [...$(id).files]; $(id).value = ''; await addPhotos(f); };
 async function openPhotoProject(meta) {
   pdf = null; textCache.clear(); fp = meta.fp; docName = meta.name || 'Projet photo';
-  photos = (meta.pages || []).map(p => ({ ...p })); sizes = photos.map(p => [p.w, p.h]);
+  photos = (meta.pages || []).map(p => ({ ...p })); sizes = photos.map(p => [p.w, p.h]); fnames = (meta.fnames || []).slice();
   comps = new Map(); rt = new Map(); sel = null; logItems.length = 0; $('log').innerHTML = '';
   $('empty').hidden = true; $('stage').hidden = !sizes.length; closeDlg();
   cur = 0; drawPhotoTools();
@@ -322,7 +330,7 @@ async function openDlg() {
   };
 }
 async function openProject(m) {
-  if (m.kind === 'photos') return openPhotoProject({ fp: m.fp, name: m.name, pages: m.pages || [] });
+  if (m.kind === 'photos') return openPhotoProject({ fp: m.fp, name: m.name, pages: m.pages || [], fnames: m.fnames || [] });
   load(new Uint8Array(await m.pdf.arrayBuffer()), m.name);
 }
 function closeDlg() { $('dlg').hidden = true; }
@@ -391,6 +399,7 @@ function drawOverlay() {
     if (r.forced != null) cls.push('frc');
     else if (TYPES[c.type].sw ? closed(c) : state(c)) cls.push(c.type === 'voyant' ? 'lit' : 'on');
     if (sel === c.id) cls.push('sel');
+    if (pk && pk.exclude === c.id) cls.push('self');
     const [x, y, w, hh] = c.r;
     const txt = `${label(c)}${TYPES[c.type].sw ? (c.nf ? ' NF' : ' NO') : ''}${r.forced != null ? ' · F' + r.forced : ''}`;
     h += `<g class="${cls.join(' ')}" data-id="${esc(c.id)}"><rect class="b" x="${x}" y="${y}" width="${w}" height="${hh}" rx="2"/><text x="${x}" y="${y - 2}">${esc(txt)}</text><title>${esc(longLabel(c))}</title></g>`;
@@ -408,74 +417,99 @@ function drawFolios() {
     const a = cs.filter(c => R(c.id).forced == null && (TYPES[c.type].sw ? false : state(c))).length;
     const f = cs.filter(c => R(c.id).forced != null).length;
     const dots = '<i class="dot a"></i>'.repeat(Math.min(a, 4)) + '<i class="dot f"></i>'.repeat(Math.min(f, 4));
-    h += `<button class="fol${i === cur ? ' cur' : ''}" data-p="${i}"><span>Folio ${i + 1}${cs.length ? ` <small>${cs.length}</small>` : ''}</span><span class="dots">${dots}</span></button>`;
+    const renamed = fol(i) !== String(i + 1);
+    h += `<button class="fol${i === cur ? ' cur' : ''}" data-p="${i}" title="Page ${i + 1}${cs.length ? ' · ' + cs.length + ' composant(s)' : ''}"><span>Folio ${esc(fol(i))}${renamed ? ` <small>(p.${i + 1})</small>` : ''}</span><span class="dots">${dots}</span></button>`;
   }
   $('flist').innerHTML = h;
+  const fn = $('fname');
+  if (fn && document.activeElement !== fn) { fn.value = fnames[cur] || ''; fn.placeholder = String(cur + 1); }
+  if ($('fpage')) $('fpage').textContent = `Page ${cur + 1}${photos ? ' (photo)' : ' du PDF'}`;
+  $('frename').hidden = !sizes.length;
 }
+let fnTimer = null;
+$('fname').addEventListener('input', () => {
+  fnames[cur] = $('fname').value.trim();
+  for (let i = 0; i < sizes.length; i++) if (fnames[i] == null) fnames[i] = '';
+  drawFolios(); drawList(); drawInspector(); status();
+  clearTimeout(fnTimer); fnTimer = setTimeout(saveNames, 600);
+});
+$('fname').addEventListener('keydown', e => { if (e.key === 'Enter') $('fname').blur(); });
 function drawList() {
   const q = $('q').value.trim().toLowerCase();
   const rows = sorted().filter(c => !q || label(c).toLowerCase().includes(q) || TYPES[c.type].fr.toLowerCase().includes(q));
   $('dlist').innerHTML = rows.map(c => {
     const r = R(c.id), on = TYPES[c.type].sw ? closed(c) : state(c);
     const st = r.forced != null ? `<span class="state f">F${r.forced}</span>` : `<span class="state${on ? ' a' : ''}">${TYPES[c.type].sw ? (on ? 'fermé' : 'ouvert') : (on ? '1' : '0')}</span>`;
-    return `<tr class="dv${sel === c.id ? ' sel' : ''}" data-id="${esc(c.id)}"><td class="mono">${esc(label(c))}</td><td>${esc(TYPES[c.type].fr)}${TYPES[c.type].sw ? ' ' + (c.nf ? 'NF' : 'NO') : ''}${c.bornes ? ` <span class="sub mono">${esc(c.bornes)}</span>` : ''}</td><td>${c.page + 1}</td><td>${st}</td></tr>`;
+    return `<tr class="dv${sel === c.id ? ' sel' : ''}" data-id="${esc(c.id)}"><td class="mono">${esc(label(c))}</td><td>${esc(TYPES[c.type].fr)}${TYPES[c.type].sw ? ' ' + (c.nf ? 'NF' : 'NO') : ''}${c.bornes ? ` <span class="sub mono">${esc(c.bornes)}</span>` : ''}</td><td>${esc(folp(c.page))}</td><td>${st}</td></tr>`;
   }).join('') || `<tr><td colspan="4" class="sub">${comps.size ? 'Aucun résultat.' : 'Aucun composant déclaré.'}</td></tr>`;
 }
 function refresh() { drawOverlay(); drawFolios(); drawList(); drawState(); }
 
 // ---------------------------------------------------------------- inspecteur
-const shortLabel = o => `${label(o)}${o.bornes ? ' ' + o.bornes : ''}${TYPES[o.type].sw ? ' ' + (o.nf ? 'NF' : 'NO') : o.type === 'relais' ? ' bobine' : ''} · f.${o.page + 1}`;
+const shortLabel = o => `${label(o)}${o.bornes ? ' ' + o.bornes : ''}${TYPES[o.type].sw ? ' ' + (o.nf ? 'NF' : 'NO') : o.type === 'relais' ? ' bobine' : ''} · f.${folp(o.page)}`;
 const opts = (selId, exclude, empty, short) => `<option value="">${empty}</option>` + sorted().filter(o => o.id !== exclude).map(o => `<option value="${esc(o.id)}"${o.id === selId ? ' selected' : ''} title="${esc(longLabel(o))}">${esc(short ? shortLabel(o) : longLabel(o))}</option>`).join('');
 const pickBtn = (key, id, empty) => { const o = comps.get(id); return `<button type="button" class="pick${o ? '' : ' empty'}" data-pick="${key}" title="${esc(o ? longLabel(o) : '')}" aria-haspopup="listbox">${esc(o ? shortLabel(o) : empty)}</button>`; };
 function condText(c) {
   if (!c.conds || !c.conds.some(b => b.length)) return '';
-  return c.conds.filter(b => b.length).map(b => '(' + b.map(x => `${label(comps.get(x.id))} ${COND_SHORT[x.v]}`).join(' ET ') + ')').join(' OU ');
+  const nm = o => o ? label(o) + (o.type === 'relais' ? ' bobine' : o.bornes ? ' ' + o.bornes : '') : '?';
+  return c.conds.filter(b => b.length).map(b => '(' + b.map(x => `${nm(comps.get(x.id))} ${COND_SHORT[x.v]}`).join(' ET ') + ')').join(' OU ');
 }
 function drawInspector() {
   const c = comps.get(sel);
-  if (!c) { $('insp').innerHTML = `<h2>Composant</h2><div class="sub">${mode === 'decl' ? 'Tracez un rectangle sur le schéma pour déclarer un composant, ou cliquez sur un cadre existant.' : 'Cliquez sur un bouton, un sectionneur ou un contact libre pour l\'actionner. Clic droit sur n\'importe quel composant : forçage.'}</div>`; return; }
+  if (!c) {
+    $('insp').innerHTML = `<div class="card empty"><h3>Aucun composant sélectionné</h3><p class="sub">${mode === 'decl'
+      ? 'Tracez un rectangle autour d\'un composant sur le schéma pour le déclarer, ou cliquez sur un cadre existant pour le modifier.'
+      : 'Cliquez sur un bouton, un sectionneur ou un contact sans pilote pour l\'actionner. Clic droit (ou boutons ci-dessous après sélection) pour forcer un composant.'}</p></div>`;
+    return;
+  }
   const T = TYPES[c.type], k = kind(c);
   const typeOpts = Object.entries(TYPES).map(([v, t]) => `<option value="${v}"${v === c.type ? ' selected' : ''}>${t.fr}</option>`).join('');
-  let h = `<h2>Composant · folio ${c.page + 1}</h2>
-  <div class="row" style="margin-top:0"><span class="tag">${esc(label(c))}</span><span id="stbadge"></span></div>
-  <div class="f">
-    <label for="i_tag">Repère</label><div class="inb"><input id="i_tag" value="${esc(c.tag)}" placeholder="ex. KM1, RENC_TA34" autocomplete="off" list="taglist"><button class="sm${reading && reading.field === 'tag' ? ' on' : ''}" data-read="tag" title="Encadrer le texte du repère sur le schéma">Lire</button></div>
+  const seg = (attr, items, curv) => `<div class="seg">${items.map(([v, t]) => `<button ${attr}="${v}" class="${v === curv ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  let h = `<div class="ihead"><div><div class="tag">${esc(label(c))}</div><div class="sub">${esc(T.fr)}${T.sw ? ' ' + (c.nf ? 'NF' : 'NO') : ''}${c.bornes ? ' · ' + esc(c.bornes) : ''} · folio ${esc(folp(c.page))}</div></div><span id="stbadge"></span></div>`;
+
+  // identification
+  h += `<section class="card"><h3>Identification</h3><div class="f">
+    <label for="i_tag">Repère</label><div class="inb"><input id="i_tag" value="${esc(c.tag)}" placeholder="ex. KM1" autocomplete="off" list="taglist"><button class="sm${reading && reading.field === 'tag' ? ' on' : ''}" data-read="tag" title="Encadrer le texte du repère sur le schéma">Lire</button></div>
     <label for="i_type">Fonction</label><select id="i_type">${typeOpts}</select>
-    ${T.sw ? `<label>Type</label><div class="seg"><button data-nf="0" class="${c.nf ? '' : 'on'}">NO</button><button data-nf="1" class="${c.nf ? 'on' : ''}">NF</button></div>` : ''}
-    <label for="i_bornes">Bornes / note</label><div class="inb"><input id="i_bornes" value="${esc(c.bornes)}" placeholder="ex. 13-14"><button class="sm${reading && reading.field === 'bornes' ? ' on' : ''}" data-read="bornes" title="Encadrer les numéros de bornes sur le schéma">Lire</button></div>
-    ${k === 'manual' && c.type === 'bouton' ? `<label>Commande</label><div class="seg"><button data-md="impulsion" class="${c.mode !== 'maintenu' ? 'on' : ''}">Impulsion</button><button data-md="maintenu" class="${c.mode === 'maintenu' ? 'on' : ''}">Maintenu</button></div>` : ''}
-    ${k === 'manual' && c.type === 'sectionneur' ? `<label>Au démarrage</label><div class="seg"><button data-in="1" class="${c.init ? 'on' : ''}">Fermé</button><button data-in="0" class="${c.init ? '' : 'on'}">Ouvert</button></div>` : ''}
-  </div>`;
-  {
-    const help = T.sw
-      ? `Le composant passe à 1 (actionné) quand une branche est vraie : ${c.nf ? 'ce NF s\'ouvre alors' : 'ce NO se ferme alors'}. Ex. : contact de KM1 → condition « KM1 à 1 ».`
-      : 'Le composant passe à 1 quand une branche est vraie.';
-    h += `<h2 style="margin-top:14px">Pilotage · conditions d'activation</h2><div class="sub">${k === 'manual' ? 'Aucune condition : commande manuelle en simulation. ' : ''}${help} Conditions d'une branche en série (ET), branches en parallèle (OU).</div>`;
-    const conds = c.conds && c.conds.length ? c.conds : [];
-    conds.forEach((b, bi) => {
-      if (bi) h += `<div class="or">OU</div>`;
-      h += `<div class="br"><div class="brh"><span>Branche ${bi + 1}</span><button class="sm" data-delb="${bi}" aria-label="Supprimer la branche">×</button></div>`;
-      b.forEach((x, xi) => {
-        h += `<div class="cd">${pickBtn('cid:' + bi + ':' + xi, x.id, '— choisir —')}<select data-cv="${bi}:${xi}" aria-label="État" title="à 1 = actionné, à 0 = repos">${Object.entries(COND_FR).map(([v, t]) => `<option value="${v}"${v === x.v ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="sm" data-delc="${bi}:${xi}" aria-label="Supprimer la condition">×</button></div>`;
-      });
-      h += `<button class="sm" data-addc="${bi}" style="margin-top:6px">+ Condition en série (ET)</button></div>`;
+    ${T.sw ? `<label>Type</label>${seg('data-nf', [['0', 'NO'], ['1', 'NF']], c.nf ? '1' : '0')}` : ''}
+    <label for="i_bornes">Bornes</label><div class="inb"><input id="i_bornes" value="${esc(c.bornes)}" placeholder="ex. 13-14"><button class="sm${reading && reading.field === 'bornes' ? ' on' : ''}" data-read="bornes" title="Encadrer les numéros de bornes sur le schéma">Lire</button></div>
+    ${k === 'manual' && c.type === 'bouton' ? `<label>Commande</label>${seg('data-md', [['impulsion', 'Impulsion'], ['maintenu', 'Maintenu']], c.mode === 'maintenu' ? 'maintenu' : 'impulsion')}` : ''}
+    ${k === 'manual' && c.type === 'sectionneur' ? `<label>Au démarrage</label>${seg('data-in', [['1', 'Fermé'], ['0', 'Ouvert']], c.init ? '1' : '0')}` : ''}
+  </div></section>`;
+
+  // pilotage
+  const conds = c.conds && c.conds.length ? c.conds : [];
+  h += `<section class="card"><h3>Pilotage</h3><p class="sub help">${conds.length
+    ? (T.sw ? `Actionné quand au moins une branche est vraie : ${c.nf ? 'ce NF s\'ouvre' : 'ce NO se ferme'}.` : 'Passe à 1 quand au moins une branche est vraie.') + ' Dans une branche, les conditions sont en série (ET) ; les branches sont en parallèle (OU).'
+    : 'Aucune condition : ' + (T.sw ? 'commandé à la main pendant la simulation.' : 'reste à 0 (sauf forçage).') + (T.sw ? ' Pour un contact de relais, choisissez sa bobine comme pilote.' : '')}</p>`;
+  conds.forEach((b, bi) => {
+    if (bi) h += `<div class="or"><span>OU</span></div>`;
+    h += `<div class="br"><div class="brh"><span>Branche ${bi + 1}${b.length > 1 ? ' · en série' : ''}</span><button class="sm ghost" data-delb="${bi}" aria-label="Supprimer la branche ${bi + 1}">Supprimer</button></div>`;
+    b.forEach((x, xi) => {
+      if (xi) h += `<div class="et">ET</div>`;
+      h += `<div class="cd">${pickBtn('cid:' + bi + ':' + xi, x.id, 'Choisir un composant…')}<select data-cv="${bi}:${xi}" aria-label="État attendu" title="à 1 = actionné, à 0 = repos">${Object.entries(COND_FR).map(([v, t]) => `<option value="${v}"${v === x.v ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="sm ghost x" data-delc="${bi}:${xi}" aria-label="Retirer cette condition">×</button></div>`;
     });
-    h += `<div class="row"><button class="sm" id="addb">${conds.length ? '+ Branche en parallèle (OU)' : '+ Ajouter une condition'}</button></div>`;
-    if (!conds.length) h += `<div class="row">${pickBtn('quick', '', 'Pilote rapide : choisir un composant…')}</div>`;
-    const t = condText(c); if (t) h += `<div class="eq mono">${esc(label(c))} = ${esc(t)}</div>`;
-  }
+    h += `<button class="sm link" data-addc="${bi}">+ Condition en série (ET)</button></div>`;
+  });
+  if (!conds.length) h += `<div class="quick">${pickBtn('quick', '', 'Pilote : choisir un composant…')}</div>`;
+  h += `<button class="sm add" id="addb">${conds.length ? '+ Branche en parallèle (OU)' : '+ Conditions détaillées (ET / OU)'}</button>`;
+  const t = condText(c); if (t) h += `<div class="eq"><span class="sub">Équation</span><span class="mono">${esc(label(c))} = ${esc(t)}</span></div>`;
+  h += `</section>`;
+
   // liens
   const deps = [...new Set((c.conds || []).flat().map(x => x.id))].map(id => comps.get(id)).filter(Boolean);
   const users = sorted().filter(o => o.conds && o.conds.some(b => b.some(x => x.id === c.id)));
-  const li = o => `<li><span>${esc(longLabel(o))}</span><a class="go" data-go="${esc(o.id)}">Voir</a></li>`;
+  const li = o => `<li><a class="go" data-go="${esc(o.id)}"><b class="mono">${esc(label(o))}</b> <span>${esc(TYPES[o.type].fr)}${TYPES[o.type].sw ? ' ' + (o.nf ? 'NF' : 'NO') : ''}${o.bornes ? ' ' + esc(o.bornes) : ''}</span></a><small>f.${esc(folp(o.page))}</small></li>`;
   if (deps.length || users.length) {
-    h += `<h2 style="margin-top:14px">Liens</h2><ul class="links">`;
-    if (deps.length) h += `<li class="sub" style="border:0">Dépend de</li>` + deps.map(li).join('');
-    if (users.length) h += `<li class="sub" style="border:0">Pilote ou conditionne</li>` + users.map(li).join('');
-    h += `</ul>`;
+    h += `<section class="card"><h3>Liens</h3>`;
+    if (deps.length) h += `<div class="lgrp">Dépend de</div><ul class="links">${deps.map(li).join('')}</ul>`;
+    if (users.length) h += `<div class="lgrp">Pilote ou conditionne</div><ul class="links">${users.map(li).join('')}</ul>`;
+    h += `</section>`;
   }
-  h += `<h2 style="margin-top:14px">Simulation</h2><div class="row"><button data-f="1">Forcer à 1</button><button data-f="0">Forcer à 0</button><button data-f="x">Libérer</button></div>
-    <div class="row"><button id="dup" class="sm">Dupliquer</button><button id="del" class="sm">Supprimer</button></div>
+
+  // simulation
+  h += `<section class="card"><h3>Simulation</h3><div class="seg wide"><button data-f="1">Forcer à 1</button><button data-f="0">Forcer à 0</button><button data-f="x">Libérer</button></div></section>
+    <div class="acts"><button id="dup" class="sm">Dupliquer</button><button id="del" class="sm danger">Supprimer le composant</button></div>
     <datalist id="taglist">${[...new Set(sorted().map(o => o.tag).filter(Boolean))].map(t => `<option value="${esc(t)}">`).join('')}</datalist>`;
   $('insp').innerHTML = h;
   drawState();
@@ -485,7 +519,7 @@ function drawState() {
   const r = R(c.id);
   b.innerHTML = r.forced != null ? `<span class="state f">Forcé à ${r.forced}</span>` : `<span class="state${(TYPES[c.type].sw ? closed(c) : state(c)) ? ' a' : ''}">${esc(word(c))}</span>`;
 }
-function select(id) { if (reading && reading.id !== id) stopReading(); sel = id; drawInspector(); drawOverlay(); drawList(); }
+function select(id) { if (reading && reading.id !== id) stopReading(); sel = id; if (id) setTab('insp'); drawInspector(); drawOverlay(); drawList(); }
 function changed(c, structural) { persist(c.id); solve(true); if (structural) drawInspector(); status(); }
 
 $('insp').addEventListener('input', ev => {
@@ -535,22 +569,26 @@ let pk = null;
 function openPicker(anchor, exclude, onPick) {
   closePicker();
   const box = document.createElement('div'); box.id = 'picker'; box.setAttribute('role', 'dialog');
-  box.innerHTML = `<input id="pk_q" placeholder="Rechercher : repère, bornes, fonction, folio…" autocomplete="off" aria-label="Rechercher un composant"><ul id="pk_l" role="listbox"></ul>`;
+  box.innerHTML = `<div class="pkh"><input id="pk_q" placeholder="Rechercher (repère, bornes…)" autocomplete="off" aria-label="Rechercher un composant"><button type="button" class="sm" id="pk_pick" title="Replier la liste et cliquer le composant sur le schéma">Sur le schéma</button></div><div class="sub pkn">… ou cliquez directement un composant sur le schéma (tous folios).</div><ul id="pk_l" role="listbox"></ul>`;
   document.body.appendChild(box);
-  const r = anchor.getBoundingClientRect(), W = Math.max(r.width, 300);
+  const r = anchor.getBoundingClientRect(), W = Math.min(innerWidth - 16, Math.max(r.width, 340));
   box.style.width = W + 'px';
   box.style.left = Math.max(8, Math.min(r.left, innerWidth - W - 8)) + 'px';
   const below = innerHeight - r.bottom;
   if (below < 260 && r.top > below) box.style.bottom = (innerHeight - r.top + 4) + 'px'; else box.style.top = (r.bottom + 4) + 'px';
   const all = sorted().filter(o => o.id !== exclude);
-  pk = { box, list: [], i: 0, onPick, anchor };
+  pk = { box, list: [], i: 0, onPick, anchor, exclude };
+  ov.classList.add('picking'); drawOverlay();
+  $('hint').textContent = 'Choix d\'un composant : cliquez-le sur le schéma (changez de folio si besoin) ou tapez son nom. Échap pour annuler.';
+  $('hint').style.display = 'block';
+  $('pk_pick').onclick = () => { box.hidden = true; toast('Cliquez le composant sur le schéma', 'Annuler', closePicker); };
   const draw = () => {
     const q = norm($('pk_q').value.trim()), words = q.split(/\s+/).filter(Boolean);
-    const hay = o => norm(`${shortLabel(o)} ${longLabel(o)} folio ${o.page + 1}`);
+    const hay = o => norm(`${shortLabel(o)} ${longLabel(o)} folio ${fol(o.page)} p.${o.page + 1}`);
     pk.list = all.filter(o => words.every(w => hay(o).includes(w)))
       .sort((a, b) => (q && norm(label(b)).startsWith(q)) - (q && norm(label(a)).startsWith(q)));
     pk.i = Math.min(pk.i, Math.max(0, pk.list.length - 1));
-    $('pk_l').innerHTML = pk.list.length ? pk.list.slice(0, 200).map((o, i) => `<li role="option" data-i="${i}" class="${i === pk.i ? 'cur' : ''}" aria-selected="${i === pk.i}"><b class="mono">${esc(label(o))}</b> <span>${esc(TYPES[o.type].fr)}${TYPES[o.type].sw ? ' ' + (o.nf ? 'NF' : 'NO') : ''}${o.bornes ? ' ' + esc(o.bornes) : ''}</span> <small>f.${o.page + 1}</small></li>`).join('') : '<li class="none">Aucun composant ne correspond.</li>';
+    $('pk_l').innerHTML = pk.list.length ? pk.list.slice(0, 200).map((o, i) => `<li role="option" data-i="${i}" class="${i === pk.i ? 'cur' : ''}" aria-selected="${i === pk.i}"><b class="mono">${esc(label(o))}</b> <span>${esc(TYPES[o.type].fr)}${TYPES[o.type].sw ? ' ' + (o.nf ? 'NF' : 'NO') : ''}${o.bornes ? ' ' + esc(o.bornes) : ''}</span> <small>f.${esc(folp(o.page))}</small></li>`).join('') : '<li class="none">Aucun composant ne correspond.</li>';
     const cur_ = $('pk_l').querySelector('.cur'); if (cur_) cur_.scrollIntoView({ block: 'nearest' });
   };
   pk.draw = draw;
@@ -565,8 +603,14 @@ function openPicker(anchor, exclude, onPick) {
   draw(); $('pk_q').focus();
 }
 function choosePick(id) { const f = pk.onPick; closePicker(); f(id); }
-function closePicker() { if (pk) { pk.box.remove(); pk = null; } }
-document.addEventListener('pointerdown', e => { if (pk && !pk.box.contains(e.target) && !pk.anchor.contains(e.target)) closePicker(); }, true);
+function closePicker() {
+  if (!pk) return;
+  pk.box.remove(); pk = null; ov.classList.remove('picking');
+  $('hint').style.display = ''; setMode(mode);
+  if (!$('toast').hidden && /schéma/.test($('toast').textContent)) $('toast').hidden = true;
+}
+// clic hors de la liste : on la ferme, sauf sur le schéma et les folios (désignation)
+document.addEventListener('pointerdown', e => { if (pk && !pk.box.contains(e.target) && !pk.anchor.contains(e.target) && !e.target.closest('#view, #folios, #toast, #tools')) closePicker(); }, true);
 $('side').addEventListener('scroll', closePicker);
 
 // un contact qui porte le repère d'une bobine déjà déclarée : pilote proposé automatiquement
@@ -681,7 +725,7 @@ async function finishReading(rect) {
   } catch (e) {
     readCtl = null;
     console.error(e); tessW = null;
-    const msg = e && e.code === 'ocr_missing' || !navigator.onLine ? 'Lecture des photos pas encore installée : avec du réseau, appuyez sur « Installer la lecture des photos » (panneau Déclarations).' : 'Lecture impossible sur cette image : saisissez le texte à la main.';
+    const msg = e && e.code === 'ocr_missing' || !navigator.onLine ? 'Lecture des photos pas encore installée : avec du réseau, appuyez sur « Installer la lecture des photos » (onglet Fichier).' : 'Lecture impossible sur cette image : saisissez le texte à la main.';
     toast(msg); return;
   }
   if (!text) { toast(how === 'ocr' ? 'Aucun texte lisible dans ce cadre.' : 'Aucun texte dans ce cadre.'); return; }
@@ -697,7 +741,7 @@ function removeComp(id) {
   const c = comps.get(id); if (!c) return;
   comps.delete(id); rt.delete(id); persist(id);
   if (sel === id) sel = null;
-  log(`${label(c)} supprimé (folio ${c.page + 1})`); drawInspector(); solve(true); status();
+  log(`${label(c)} supprimé (folio ${folp(c.page)})`); drawInspector(); solve(true); status();
   toast(`${label(c)} supprimé`, 'Annuler', () => { comps.set(id, c); persist(id); select(id); solve(true); status(); });
 }
 let toastT = null;
@@ -714,7 +758,7 @@ function setForce(c, v) {
 }
 function goComp(id) {
   const c = comps.get(id); if (!c) return;
-  sel = id; flashPt = { page: c.page, x: c.r[0] + c.r[2] / 2, y: c.r[1] + c.r[3] / 2 };
+  sel = id; setTab('insp'); flashPt = { page: c.page, x: c.r[0] + c.r[2] / 2, y: c.r[1] + c.r[3] / 2 };
   const go = () => { const v = $('view'); v.scrollTo({ left: flashPt.x * zoom - v.clientWidth / 2 + 16, top: flashPt.y * zoom - v.clientHeight / 2 + 16, behavior: 'smooth' }); };
   drawInspector(); drawList();
   if (c.page !== cur) showPage(c.page).then(go); else { drawOverlay(); go(); }
@@ -736,6 +780,14 @@ ov.addEventListener('pointerdown', ev => {
       drawOverlay(); startPinch(); return;
     }
     if (touches.size > 2) return;
+  }
+  if (pk) {
+    const g = ev.target.closest('[data-id]');
+    if (g) {
+      if (g.dataset.id === pk.exclude) toast('Un composant ne peut pas dépendre de lui-même');
+      else { const c = comps.get(g.dataset.id); log(`Choisi sur le schéma : ${label(c)}${c.bornes ? ' ' + c.bornes : ''}`); choosePick(g.dataset.id); }
+    } else { const v = $('view'); pan = { x: ev.clientX, y: ev.clientY, sl: v.scrollLeft, st: v.scrollTop, moved: true }; ov.setPointerCapture(ev.pointerId); }
+    ev.preventDefault(); return;
   }
   const [x, y] = pt(ev);
   if (reading) { ov.setPointerCapture(ev.pointerId); band = { x0: x, y0: y, x1: x, y1: y, read: true }; drag = { kind: 'read' }; ev.preventDefault(); return; }
@@ -803,10 +855,18 @@ ov.addEventListener('contextmenu', ev => {
   const f = R(c.id).forced; setForce(c, f == null ? 1 : f === 1 ? 0 : null);
 });
 window.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && pk && pk.box.hidden) { closePicker(); return; }
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if ((ev.key === 'Delete' || ev.key === 'Backspace') && sel && mode === 'decl') { ev.preventDefault(); removeComp(sel); }
   if (ev.key === 'Escape') { if (reading) { stopReading(); drawInspector(); } else select(null); }
 });
+
+// ---------------------------------------------------------------- onglets du panneau de droite
+function setTab(t) {
+  for (const b of document.querySelectorAll('#tabs [data-tab]')) { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
+  for (const p of document.querySelectorAll('#side .pane')) p.hidden = p.id !== 'p_' + t;
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
 
 // ---------------------------------------------------------------- barre d'outils et panneaux
 const setMode = m => {
@@ -843,7 +903,7 @@ window.addEventListener('resize', () => { if (ready()) showPage(cur, Math.abs(zo
 const b64 = blob => new Promise(r => { const f = new FileReader(); f.onload = () => r(String(f.result).split(',')[1]); f.readAsDataURL(blob); });
 const unb64 = (s, type) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type }); };
 async function exportJSON() {
-  const out = { format: 'simulateur-schemas', version: 2, schema: docName, fingerprint: fp, kind: photos ? 'photos' : 'pdf', folios: sizes.length, composants: sorted().map(c => ({ ...clean(c), id: c.id })) };
+  const out = { format: 'simulateur-schemas', version: 2, schema: docName, fingerprint: fp, kind: photos ? 'photos' : 'pdf', folios: sizes.length, noms_folios: fnames, composants: sorted().map(c => ({ ...clean(c), id: c.id })) };
   if (photos) out.pages = await Promise.all(photos.map(async p => ({ w: p.w, h: p.h, jpeg: await b64(p.blob) })));
   else { const rec = await IDB.get('projects', fp).catch(() => null); if (rec && rec.pdf) out.pdf = await b64(rec.pdf); }
   return JSON.stringify(out);
@@ -865,8 +925,8 @@ $('imp').onchange = async () => {
     // sauvegarde complète : on recrée le projet sur l'appareil
     if (j.pdf || j.pages) {
       const f2 = j.fingerprint || ('ph' + Date.now().toString(36));
-      if (j.pages) { await IDB.put('projects', { fp: f2, name: j.schema || 'Projet importé', kind: 'photos', pages: j.pages.map(p => ({ w: p.w, h: p.h, blob: unb64(p.jpeg, 'image/jpeg') })), folios: j.pages.length, n: list.length, updated: Date.now() }); }
-      else await IDB.put('projects', { fp: f2, name: j.schema || 'Schéma importé', kind: 'pdf', pdf: unb64(j.pdf, 'application/pdf'), folios: j.folios, n: list.length, updated: Date.now() });
+      if (j.pages) { await IDB.put('projects', { fp: f2, name: j.schema || 'Projet importé', kind: 'photos', pages: j.pages.map(p => ({ w: p.w, h: p.h, blob: unb64(p.jpeg, 'image/jpeg') })), fnames: j.noms_folios || [], folios: j.pages.length, n: list.length, updated: Date.now() }); }
+      else await IDB.put('projects', { fp: f2, name: j.schema || 'Schéma importé', kind: 'pdf', pdf: unb64(j.pdf, 'application/pdf'), fnames: j.noms_folios || [], folios: j.folios, n: list.length, updated: Date.now() });
       await IDB.dropComps(f2);
       for (const c of list) if (c && c.id && TYPES[c.type]) await IDB.put('comps', { ...clean(c), id: c.id, fp: f2 });
       await openProject(await IDB.get('projects', f2));
@@ -874,6 +934,7 @@ $('imp').onchange = async () => {
     }
     if (!ready()) { toast('Ouvrez d\'abord le schéma correspondant'); return; }
     let n = 0; for (const c of list) if (c && c.id && TYPES[c.type] && c.page < sizes.length) { comps.set(c.id, { ...clean(c), id: c.id }); persist(c.id); n++; }
+    if (Array.isArray(j.noms_folios)) { fnames = j.noms_folios.slice(0, sizes.length); saveNames(); drawFolios(); }
     log(`${n} composant(s) importé(s)`); solve(true); status(); drawInspector();
   } catch (e) { console.error(e); toast('Fichier de sauvegarde illisible'); }
 };

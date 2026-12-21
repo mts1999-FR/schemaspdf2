@@ -1,5 +1,5 @@
 // Service worker : l'application s'ouvre hors ligne, la lecture des photos (Tesseract) est gardée après un premier téléchargement.
-const VERSION = 'v1';
+const VERSION = 'v4';
 const APP = 'app-' + VERSION, OCR = 'ocr-v1', FONTS = 'fonts-v1';
 const SHELL = ['./', 'index.html', 'app.js', 'pdf.min.js', 'pdf.worker.min.js', 'demo.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 // fichiers de Tesseract servis sous ./ocr/ mais téléchargés depuis jsDelivr la première fois

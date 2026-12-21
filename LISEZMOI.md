@@ -32,7 +32,7 @@ L'icône orange « Schémas » lance ensuite l'application en plein écran, mêm
 
 Le bouton **Lire** (à côté de Repère et Bornes) lit le texte encadré :
 - **PDF avec texte** : lecture directe, toujours disponible hors ligne.
-- **Photos / PDF scannés** : moteur Tesseract embarqué. Avec du réseau, appuyez une fois sur **« Installer la lecture des photos »** (panneau Déclarations, ≈ 11 Mo). Ensuite il fonctionne hors ligne. Vérifiez toujours le texte lu (surligné en vert).
+- **Photos / PDF scannés** : moteur Tesseract embarqué. Avec du réseau, appuyez une fois sur **« Installer la lecture des photos »** (onglet **Fichier**, ≈ 11 Mo). Ensuite il fonctionne hors ligne. Vérifiez toujours le texte lu (surligné en vert).
 
 ## 4. Où sont mes données ?
 

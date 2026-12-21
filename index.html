@@ -88,7 +88,7 @@ input.justread{outline:2px solid var(--on)}
 @keyframes fl{from{opacity:1;r:4}to{opacity:0;r:40}}
 </style>
 <main>
-  <nav id="folios"><h2>Folios</h2><div id="flist"></div><div id="fotools" hidden></div>
+  <nav id="folios"><h2>Folios</h2><div id="flist"></div><div id="frename" hidden><label for="fname">Nom du folio</label><input id="fname" autocomplete="off" aria-describedby="fpage"><span class="sub" id="fpage"></span></div><div id="fotools" hidden></div>
     <input type="file" id="cam" accept="image/*" capture="environment" hidden><input type="file" id="gal" accept="image/*" multiple hidden></nav>
   <section id="center">
     <div id="tools">
@@ -134,6 +134,11 @@ tr.dv{cursor:pointer}tr.dv:hover td,tr.dv.sel td{background:var(--panel)}
 .pick.empty{color:var(--mute)}.row .pick{flex:1}
 #picker{position:fixed;z-index:20;background:var(--panel);border:1px solid var(--mute);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:6px;display:flex;flex-direction:column;max-height:320px}
 #picker input{width:100%;font-size:16px}
+.pkh{display:flex;gap:6px}.pkh input{flex:1;min-width:0}.pkh button{white-space:nowrap}
+.pkn{margin-top:4px;font-size:12px}
+#ov.picking .c rect.b{cursor:copy}
+#ov.picking .c:hover rect.b{stroke:#ff4f00;stroke-width:3;stroke-dasharray:none;fill:rgba(255,79,0,.18)}
+#ov.picking .c.self rect.b{stroke:#9a9ea6;fill:rgba(0,0,0,.06);cursor:not-allowed}
 #picker ul{list-style:none;margin:6px 0 0;padding:0;overflow:auto}
 #picker li{padding:7px 8px;border-radius:5px;cursor:pointer;font-size:13px;display:flex;gap:6px;align-items:baseline}
 #picker li span{color:var(--mute);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -147,21 +152,62 @@ tr.dv{cursor:pointer}tr.dv:hover td,tr.dv.sel td{background:var(--panel)}
 #dlg h3{margin:0;font-size:20px;font-weight:600}
 #pj_list li{align-items:center}
 #stage{transform-origin:0 0}
+
+/* panneau de droite : onglets et blocs aérés */
+#side{border-left:1px solid var(--line);overflow:auto;padding:0;display:block;gap:0}
+#tabs{position:sticky;top:0;z-index:2;display:flex;background:var(--bg);border-bottom:1px solid var(--line);padding:0 8px}
+#tabs button{flex:1 1 auto;border:0;white-space:nowrap;border-radius:0;background:transparent;min-height:46px;font-size:14px;color:var(--mute);border-bottom:2px solid transparent;padding:0 6px}
+#tabs button.on{color:var(--ink);border-bottom-color:var(--acc);font-weight:600}
+.cnt{font-size:11px;background:var(--line);border-radius:99px;padding:1px 6px;color:var(--ink)}.cnt:empty{display:none}
+.pane{padding:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 14px 16px;margin-bottom:14px}
+.card h3{font-size:14px;font-weight:600;margin:0 0 12px}
+.card.empty{text-align:left}.card.empty p{margin:0;line-height:1.55}
+.ihead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin:2px 2px 16px}
+.ihead .tag{font-size:26px;font-weight:600;letter-spacing:-.01em;line-height:1.1}
+.ihead .sub{margin-top:4px}
+.f{grid-template-columns:92px minmax(0,1fr);gap:10px 10px;margin-top:0}
+.help{margin:0 0 12px;line-height:1.5}
+.br{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:0}
+.brh{margin-bottom:8px}
+.cd{margin-top:0}
+.et{font-size:11px;font-weight:600;color:var(--mute);margin:6px 0 6px 10px}
+.or{display:flex;align-items:center;gap:8px;margin:10px 0;color:var(--acc);font-size:12px;font-weight:600}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+button.ghost{background:transparent;border-color:transparent;color:var(--mute)}button.ghost:hover{border-color:var(--line);color:var(--ink)}
+button.x{min-width:32px}
+button.link{background:transparent;border:1px dashed var(--line);width:100%;margin-top:10px;color:var(--mute)}button.link:hover{color:var(--ink);border-color:var(--mute)}
+button.add{width:100%;margin-top:12px}
+.quick{display:flex}.quick .pick{flex:1}
+.eq{display:flex;flex-direction:column;gap:2px;margin-top:12px;padding:8px 10px;border-left:3px solid var(--acc);background:var(--bg);border-radius:0 6px 6px 0;font-size:12px}
+.lgrp{font-size:12px;color:var(--mute);margin:4px 0 2px}.lgrp+.links{margin-bottom:10px}
+.links li{align-items:baseline;padding:8px 0}.links li a.go{text-decoration:none;color:var(--ink);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.links li a.go:hover b{color:var(--blue);text-decoration:underline}.links li a.go span{color:var(--mute);font-size:12px}.links small{color:var(--mute)}
+.seg.wide{display:flex}.seg.wide button{flex:1}
+.acts{display:flex;gap:8px;justify-content:space-between;margin:4px 2px 8px}
+button.danger{color:#c0261b;border-color:light-dark(#e8b4af,#5a2a26)}button.danger:hover{background:light-dark(#fbe9e7,#2f1715)}
+#p_list #q{width:100%;margin-bottom:10px}
+#p_log #log{max-height:none}
+#p_file .row{margin-top:0}#p_file .sub{margin:10px 0 0}
+#frename{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+#frename label{font-size:12px;font-weight:600;color:var(--mute)}#frename input{width:100%}
+@media(max-width:900px){#frename{flex-direction:row;flex-wrap:wrap;align-items:center}#frename input{width:auto;flex:1}}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:8px;display:flex;gap:10px;align-items:center;font-size:14px;z-index:9}
 #toast button{background:transparent;color:inherit;border-color:currentColor;min-height:30px}
 @media(max-width:900px){body{overflow:auto;height:auto}main{grid-template-columns:minmax(0,1fr)}#folios{border:0;border-bottom:1px solid var(--line)}#flist{display:flex;gap:6px;overflow-x:auto}.fol{width:auto;flex:none}#fotools{flex-direction:row;flex-wrap:wrap;align-items:center}#fotools h2{width:100%}#view{height:70vh;flex:none}#side{border:0}header h1{font-size:16px;flex-basis:100%}#hint{display:none}}
 </style>
   <aside id="side">
-    <div id="insp"><h2>Composant</h2><div class="sub">Tracez un rectangle sur le schéma pour déclarer un composant, ou cliquez sur un cadre existant.</div></div>
-    <div><h2>Composants déclarés</h2><input id="q" placeholder="Rechercher un repère…" aria-label="Rechercher un repère"><table><thead><tr><th>Repère</th><th>Fonction</th><th>F.</th><th>État</th></tr></thead><tbody id="dlist"></tbody></table></div>
-    <div><h2>Journal</h2><ul id="log"></ul></div>
-    <div><h2>Déclarations</h2>
+    <div id="tabs" role="tablist"><button data-tab="insp" class="on" role="tab">Composant</button><button data-tab="list" role="tab">Liste <span id="ncount" class="cnt"></span></button><button data-tab="log" role="tab">Journal</button><button data-tab="file" role="tab">Fichier</button></div>
+    <div class="pane" id="p_insp"><div id="insp"></div>
+      <div id="potf" hidden></div></div>
+    <div class="pane" id="p_list" hidden><input id="q" placeholder="Rechercher un repère…" aria-label="Rechercher un repère"><table><thead><tr><th>Repère</th><th>Fonction</th><th>F.</th><th>État</th></tr></thead><tbody id="dlist"></tbody></table></div>
+    <div class="pane" id="p_log" hidden><ul id="log"></ul></div>
+    <div class="pane" id="p_file" hidden><section class="card"><h3>Sauvegarde et partage</h3>
       <div class="row"><button id="exp" class="sm">Exporter une sauvegarde complète</button><button id="impb" class="sm">Restaurer une sauvegarde</button><input type="file" id="imp" accept=".json,application/json" hidden><button id="copy" class="sm" hidden>Copier</button></div>
       <p class="sub">La sauvegarde contient le PDF ou les photos et toutes les déclarations : gardez-la ailleurs, ou restaurez-la sur un autre appareil.</p>
       <p class="sub" id="ocrstate" style="margin-bottom:4px"></p><button id="ocrbtn" class="sm" hidden>Installer la lecture des photos</button>
       <div class="row" id="reuse" hidden><select id="reusesel" aria-label="Autre schéma"></select><button id="reusebtn" class="sm">Reprendre ses déclarations</button></div>
       <p class="sub" id="savenote"></p>
-    </div>
+    </section></div>
   </aside>
 </main>
 <div id="dlg" hidden><div class="card" role="dialog" aria-labelledby="dlgt">
